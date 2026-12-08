@@ -105,16 +105,16 @@ fun AlphabetStrip(
                         val wantsList = pos.x < -listThreshold
                         state = if (wantsList && prev != null) {
                             val top = listTop(prev.anchorY, prev.apps.size, rowH, view.height.toFloat())
-                            val sel = ((origin.y + pos.y - top) / rowH).toInt().coerceIn(0, prev.apps.lastIndex)
+                            // Außerhalb der Einträge = keine Auswahl (Loslassen bricht ab)
+                            val rel = origin.y + pos.y - top
+                            val sel = if (rel < 0) -1 else (rel / rowH).toInt().let { if (it > prev.apps.lastIndex) -1 else it }
                             if (sel != prev.selected) tick()
                             prev.copy(listMode = true, selected = sel)
                         } else {
                             val i = (pos.y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex)
                             val l = letters[i]
                             if (prev?.letter != l) tick()
-                            val group = groups.getValue(l)
-                            // Nur bei genau einer App ist schon klar, was beim Loslassen startet
-                            ScrubState(l, group, false, if (group.size == 1) 0 else -1, origin.y + pos.y)
+                            ScrubState(l, groups.getValue(l), false, -1, origin.y + pos.y)
                         }
                         scrub(state)
                     }
@@ -128,8 +128,10 @@ fun AlphabetStrip(
                         update(change.position)
                         change.consume()
                     }
+                    // Starten nur, wenn der Finger auf einer App losgelassen wird.
+                    // Auf der Leiste losgelassen: Liste bleibt offen zum Antippen.
                     state?.let { s ->
-                        if (s.listMode || s.apps.size == 1) s.apps.getOrNull(s.selected)?.let(launch)
+                        if (s.listMode) s.apps.getOrNull(s.selected)?.let(launch)
                         else pin(s.copy(selected = -1))
                     }
                     scrub(null)
@@ -195,8 +197,9 @@ fun ScrubOverlay(
                 }
             }
             val hint = when {
-                pinned -> "// antippen zum starten"
-                !s.listMode && s.apps.size > 1 -> "// loslassen → auswählen"
+                pinned -> "// antippen zum starten · daneben tippen schließt"
+                s.listMode && s.selected < 0 -> "// loslassen bricht ab"
+                !s.listMode -> "// loslassen → auswählen"
                 else -> null
             }
             if (hint != null) T(hint, p.muted, mono(12.sp), Modifier.padding(start = 10.dp, top = 8.dp))
