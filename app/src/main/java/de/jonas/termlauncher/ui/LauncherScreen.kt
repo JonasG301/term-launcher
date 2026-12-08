@@ -73,14 +73,17 @@ fun LauncherScreen(vm: LauncherViewModel) {
     val keyboard = LocalSoftwareKeyboardController.current
     val focusRequester = remember { FocusRequester() }
     var scrub by remember { mutableStateOf<ScrubState?>(null) }
+    var pinned by remember { mutableStateOf<ScrubState?>(null) }
 
     LaunchedEffect(vm.resetTick) {
         focusManager.clearFocus()
         keyboard?.hide()
+        pinned = null
     }
 
     BackHandler {
         when {
+            pinned != null -> pinned = null
             vm.expandedKey != null -> vm.expandedKey = null
             vm.input.text.isNotEmpty() -> vm.reset()
             else -> { focusManager.clearFocus(); keyboard?.hide() }
@@ -152,15 +155,26 @@ fun LauncherScreen(vm: LauncherViewModel) {
             )
         }
 
-        scrub?.let { ScrubOverlay(it, p) }
+        val liveScrub = scrub
+        val pinnedScrub = pinned
+        when {
+            liveScrub != null -> ScrubOverlay(liveScrub, p)
+            pinnedScrub != null -> ScrubOverlay(
+                pinnedScrub, p,
+                pinned = true,
+                onSelect = { pinned = null; vm.launch(it) },
+                onDismiss = { pinned = null },
+            )
+        }
 
         if (settings.strip) {
             AlphabetStrip(
                 apps = apps,
                 p = p,
-                activeLetter = scrub?.letter,
-                onScrub = { scrub = it },
+                activeLetter = (scrub ?: pinned)?.letter,
+                onScrub = { scrub = it; if (it != null) pinned = null },
                 onLaunch = { vm.launch(it) },
+                onPin = { pinned = it },
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     // Abstand zur Zurück-Geste am rechten Rand

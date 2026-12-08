@@ -72,6 +72,8 @@ fun AlphabetStrip(
     activeLetter: Char?,
     onScrub: (ScrubState?) -> Unit,
     onLaunch: (AppEntry) -> Unit,
+    /** Mehrere Apps unter dem Buchstaben: Liste nach dem Loslassen offen halten. */
+    onPin: (ScrubState) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val groups = remember(apps) { apps.groupBy { it.letter }.mapValues { it.value.take(MAX_ITEMS) }.toSortedMap() }
@@ -83,6 +85,7 @@ fun AlphabetStrip(
     var origin by remember { mutableStateOf(Offset.Zero) }
     val scrub by rememberUpdatedState(onScrub)
     val launch by rememberUpdatedState(onLaunch)
+    val pin by rememberUpdatedState(onPin)
 
     fun tick() = view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
 
@@ -109,7 +112,9 @@ fun AlphabetStrip(
                             val i = (pos.y / size.height * letters.size).toInt().coerceIn(0, letters.lastIndex)
                             val l = letters[i]
                             if (prev?.letter != l) tick()
-                            ScrubState(l, groups.getValue(l), false, 0, origin.y + pos.y)
+                            val group = groups.getValue(l)
+                            // Nur bei genau einer App ist schon klar, was beim Loslassen startet
+                            ScrubState(l, group, false, if (group.size == 1) 0 else -1, origin.y + pos.y)
                         }
                         scrub(state)
                     }
@@ -123,7 +128,10 @@ fun AlphabetStrip(
                         update(change.position)
                         change.consume()
                     }
-                    state?.let { s -> s.apps.getOrNull(s.selected)?.let(launch) }
+                    state?.let { s ->
+                        if (s.listMode || s.apps.size == 1) s.apps.getOrNull(s.selected)?.let(launch)
+                        else pin(s.copy(selected = -1))
+                    }
                     scrub(null)
                 }
             },
@@ -141,14 +149,24 @@ fun AlphabetStrip(
     }
 }
 
+/**
+ * [pinned] = Liste bleibt nach dem Loslassen offen: Apps antippen, daneben tippen schließt.
+ */
 @Composable
-fun ScrubOverlay(s: ScrubState, p: Palette) {
+fun ScrubOverlay(
+    s: ScrubState,
+    p: Palette,
+    pinned: Boolean = false,
+    onSelect: (AppEntry) -> Unit = {},
+    onDismiss: () -> Unit = {},
+) {
     val density = LocalDensity.current
     val view = LocalView.current
     val rowH = with(density) { RowHeight.toPx() }
     val top = listTop(s.anchorY, s.apps.size, rowH, view.height.toFloat())
 
-    Box(Modifier.fillMaxSize().background(p.bg.copy(alpha = 0.95f))) {
+    val base = Modifier.fillMaxSize().background(p.bg.copy(alpha = 0.95f))
+    Box(if (pinned) base.tap(onDismiss) else base) {
         T(
             s.letter.toString(),
             p.accent,
@@ -163,22 +181,25 @@ fun ScrubOverlay(s: ScrubState, p: Palette) {
         ) {
             s.apps.forEachIndexed { i, app ->
                 val sel = i == s.selected
+                val row = Modifier
+                    .height(RowHeight)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(if (sel) p.sel else Color.Transparent)
                 Row(
-                    Modifier
-                        .height(RowHeight)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (sel) p.sel else Color.Transparent)
-                        .padding(horizontal = 10.dp),
+                    (if (pinned) row.tap { onSelect(app) } else row).padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    T(if (sel) "❯ " else "  ", p.accent2, mono(18.sp))
-                    T(app.label, if (sel) p.fg else p.muted, mono(18.sp))
+                    T(if (sel) "❯ " else "  ", p.accent, mono(18.sp))
+                    T(app.label, if (sel || pinned) p.fg else p.muted, mono(18.sp))
                 }
             }
-            if (!s.listMode && s.apps.size > 1) {
-                T("// nach links ziehen zum wählen", p.muted, mono(12.sp), Modifier.padding(start = 10.dp, top = 8.dp))
+            val hint = when {
+                pinned -> "// antippen zum starten"
+                !s.listMode && s.apps.size > 1 -> "// loslassen → auswählen"
+                else -> null
             }
+            if (hint != null) T(hint, p.muted, mono(12.sp), Modifier.padding(start = 10.dp, top = 8.dp))
         }
     }
 }
