@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <!-- :timer <min> -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <!-- Hintergrundbild an Theme anpassen (kein Aufblitzen in der App-Übersicht) -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER" />
 
     <queries>
         <intent>

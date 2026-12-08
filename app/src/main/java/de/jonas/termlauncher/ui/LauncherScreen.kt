@@ -52,6 +52,7 @@ import de.jonas.termlauncher.Palettes
 import de.jonas.termlauncher.Search
 import de.jonas.termlauncher.SystemActions
 import de.jonas.termlauncher.mono
+import de.jonas.termlauncher.serif
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -59,7 +60,7 @@ import java.util.Locale
 
 private const val MAX_RESULTS = 6
 private val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
-private val dateFmt = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
+private val dateFmt = DateTimeFormatter.ofPattern("EEEE · dd MMM", Locale.GERMAN)
 
 @Composable
 fun LauncherScreen(vm: LauncherViewModel) {
@@ -100,11 +101,10 @@ fun LauncherScreen(vm: LauncherViewModel) {
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(start = 22.dp, end = if (settings.strip) 60.dp else 22.dp, top = 12.dp, bottom = 4.dp)
+                .padding(start = 22.dp, end = if (settings.strip) 60.dp else 22.dp, top = 28.dp, bottom = 4.dp)
         ) {
-            StatusLine(settings.user, p)
-            Spacer(Modifier.height(28.dp))
             ClockBlock(p, vm.output, vm.isDefaultLauncher)
+            if (settings.marble) DitherMarble(p, Modifier.padding(top = 20.dp))
 
             // Freie Fläche: hoch = Suche, runter = Benachrichtigungen, tippen = Tastatur zu
             GestureArea(
@@ -113,6 +113,13 @@ fun LauncherScreen(vm: LauncherViewModel) {
                 onSwipeDown = { SystemActions.expandNotifications(context) },
                 onTap = { focusManager.clearFocus(); vm.expandedKey = null },
             )
+
+            val label = when {
+                query.startsWith(":") -> "01 // befehle"
+                query.isNotBlank() -> "01 // treffer"
+                else -> "01 // favoriten"
+            }
+            T(label.uppercase(Locale.GERMAN), p.muted, mono(10.sp, letterSpacing = 1.sp), Modifier.padding(start = 2.dp, bottom = 6.dp))
 
             when {
                 query.startsWith(":") -> CommandList(query, p) { vm.pickCommand(it) }
@@ -130,10 +137,11 @@ fun LauncherScreen(vm: LauncherViewModel) {
                     highlightFirst = false,
                     vm = vm,
                     p = p,
-                    empty = "lange drücken auf eine app → [+fav]",
+                    empty = "lange drücken → [+fav] · oder :fav <app>",
                 )
             }
 
+            Box(Modifier.padding(top = 8.dp).fillMaxWidth().height(1.dp).background(p.sel))
             Prompt(
                 value = vm.input,
                 onValueChange = { vm.input = it; vm.expandedKey = null },
@@ -164,43 +172,40 @@ fun LauncherScreen(vm: LauncherViewModel) {
 }
 
 @Composable
-private fun StatusLine(user: String, p: Palette) {
-    val battery = rememberBattery()
-    val device = remember { Build.MODEL.lowercase(Locale.ROOT).replace(" ", "") }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        BasicText(
-            buildAnnotatedString {
-                withStyle(SpanStyle(color = p.accent)) { append(user) }
-                withStyle(SpanStyle(color = p.muted)) { append("@") }
-                withStyle(SpanStyle(color = p.fg)) { append(device) }
-            },
-            style = mono(12.sp),
-        )
-        if (battery.percent >= 0) {
-            val color = if (battery.percent <= 15 && !battery.charging) p.warn else p.accent2
-            T((if (battery.charging) "↑" else "") + "${battery.percent}%", color, mono(12.sp))
-        }
-    }
-}
-
-@Composable
 private fun ClockBlock(p: Palette, output: String?, isDefault: Boolean) {
     val context = LocalContext.current
     val now by rememberNow()
+    val battery = rememberBattery()
     val zoned = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
     val alarm = remember(now) { SystemActions.nextAlarm(context) }
     val small = mono(12.sp)
+    val info = mono(11.sp, letterSpacing = 1.sp)
 
-    T(
-        zoned.format(timeFmt),
-        p.fg,
-        mono(58.sp, FontWeight.Light, letterSpacing = (-2).sp),
-        Modifier.tap { SystemActions.openAlarms(context) },
+    // Uhr in Serifenschrift, Doppelpunkt in Akzentfarbe
+    val time = zoned.format(timeFmt)
+    BasicText(
+        buildAnnotatedString {
+            append(time.substring(0, 2))
+            withStyle(SpanStyle(color = p.accent)) { append(":") }
+            append(time.substring(3))
+        },
+        style = serif(76.sp, letterSpacing = (-2).sp).copy(color = p.fg),
+        modifier = Modifier.tap { SystemActions.openAlarms(context) },
     )
     Spacer(Modifier.height(10.dp))
-    T("// " + zoned.format(dateFmt).lowercase(Locale.GERMAN), p.muted, small, Modifier.tap { SystemActions.openCalendar(context) })
-    if (alarm != null) {
-        T("// $alarm", p.muted, small, Modifier.padding(top = 3.dp).tap { SystemActions.openAlarms(context) })
+
+    // Infozeile: DIENSTAG · 08 DEZ · WECKER 06:30 · 87%
+    Row {
+        val date = zoned.format(dateFmt).uppercase(Locale.GERMAN).removeSuffix(".")
+        T(date, p.muted, info, Modifier.tap { SystemActions.openCalendar(context) })
+        if (alarm != null) {
+            T(" · " + alarm.uppercase(Locale.GERMAN), p.muted, info, Modifier.tap { SystemActions.openAlarms(context) })
+        }
+        if (battery.percent >= 0) {
+            val color = if (battery.percent <= 15 && !battery.charging) p.warn else p.accent2
+            T(" · ", p.muted, info)
+            T((if (battery.charging) "↑" else "") + "${battery.percent}%", color, info)
+        }
     }
     if (!isDefault) {
         T("// :launcher → als standard festlegen", p.warn, small, Modifier.padding(top = 3.dp).tap { SystemActions.chooseLauncher(context) })
@@ -266,6 +271,7 @@ private fun AppList(
                 ) {
                     ActionText(if (favIndex >= 0) "[-fav]" else "[+fav]", p.accent) { vm.toggleFavorite(app) }
                     if (favIndex > 0) ActionText("[↑]", p.accent) { vm.moveFavoriteUp(app) }
+                    if (favIndex in 0 until favorites.lastIndex) ActionText("[↓]", p.accent) { vm.moveFavoriteDown(app) }
                     ActionText("[info]", p.fg) { vm.openInfo(app); vm.expandedKey = null }
                     ActionText("[löschen]", p.warn) { vm.uninstall(app); vm.expandedKey = null }
                 }

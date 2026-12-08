@@ -110,7 +110,7 @@ fun AppRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(if (highlighted) p.sel else Color.Transparent)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -121,7 +121,7 @@ fun AppRow(
             .padding(horizontal = 10.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        T(index.toString().padStart(2, '0'), p.muted)
+        T(index.toString().padStart(2, '0'), if (highlighted) p.accent else p.faint)
         Spacer(Modifier.width(12.dp))
         Column {
             T(label, p.fg)

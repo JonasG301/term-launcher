@@ -8,13 +8,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.compose.ui.graphics.toArgb
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class LauncherViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -49,6 +54,20 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+        // Hintergrundbild an das Theme anpassen, damit die App-Übersicht nicht aufblitzt
+        viewModelScope.launch {
+            prefs.settings
+                .map { Triple(it.theme, it.wallSync, it.wallTheme) }
+                .distinctUntilChanged()
+                .collect { (theme, sync, wallTheme) ->
+                    if (sync && wallTheme != theme) {
+                        val ok = withContext(Dispatchers.IO) {
+                            SystemActions.setSolidWallpaper(ctx, Palettes.byId(theme).bg.toArgb())
+                        }
+                        if (ok) prefs.setWallTheme(theme)
+                    }
+                }
+        }
     }
 
     override fun onCleared() = repo.stop()
@@ -79,6 +98,13 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
         prefs.updateFavorites { favs ->
             val i = favs.indexOf(app.key)
             if (i <= 0) favs else favs.toMutableList().apply { add(i - 1, removeAt(i)) }
+        }
+    }
+
+    fun moveFavoriteDown(app: AppEntry) = viewModelScope.launch {
+        prefs.updateFavorites { favs ->
+            val i = favs.indexOf(app.key)
+            if (i < 0 || i >= favs.lastIndex) favs else favs.toMutableList().apply { add(i + 1, removeAt(i)) }
         }
     }
 
@@ -132,15 +158,37 @@ class LauncherViewModel(app: Application) : AndroidViewModel(app) {
             "bt" -> { SystemActions.bluetooth(ctx); "bluetooth" }
             "settings" -> { SystemActions.settings(ctx); "einstellungen" }
             "launcher" -> { SystemActions.chooseLauncher(ctx); "launcher wählen" }
-            "name" -> if (arg.isBlank()) "nutzung: :name <name>"
-                else { viewModelScope.launch { prefs.setUser(arg.lowercase()) }; "hallo ${arg.lowercase()}" }
-            "strip" -> when (arg.lowercase()) {
-                "on" -> { viewModelScope.launch { prefs.setStrip(true) }; "leiste an" }
-                "off" -> { viewModelScope.launch { prefs.setStrip(false) }; "leiste aus" }
-                else -> "nutzung: :strip <on|off>"
+            "fav" -> {
+                val app = Search.apps(apps.value, arg).firstOrNull()
+                when {
+                    arg.isBlank() -> "nutzung: :fav <app>"
+                    app == null -> "keine app: $arg"
+                    else -> {
+                        val isFav = app.key in settings.value.favorites
+                        toggleFavorite(app)
+                        if (isFav) "favorit entfernt: ${app.label}" else "favorit: ${app.label}"
+                    }
+                }
+            }
+            "strip" -> onOff(arg, "strip") { on -> prefs.setStrip(on); if (on) "leiste an" else "leiste aus" }
+            "marmor" -> onOff(arg, "marmor") { on -> prefs.setMarble(on); if (on) "marmor an" else "marmor aus" }
+            "wallpaper" -> onOff(arg, "wallpaper") { on ->
+                prefs.setWallSync(on)
+                if (on) "hintergrund folgt dem theme" else "hintergrund wird nicht mehr angepasst"
             }
             else -> "unbekannt: $cmd · tippe : für alle befehle"
         }
+    }
+
+    /** Hilfsfunktion für Befehle mit <on|off>. */
+    private fun onOff(arg: String, name: String, apply: suspend (Boolean) -> String): String {
+        val on = when (arg.lowercase()) {
+            "on", "an" -> true
+            "off", "aus" -> false
+            else -> return "nutzung: :$name <on|off>"
+        }
+        viewModelScope.launch { say(apply(on)) }
+        return "…"
     }
 
     private fun say(text: String) {

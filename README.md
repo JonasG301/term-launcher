@@ -23,7 +23,7 @@ Für eine schnellere Version ohne Debug-Overhead: `./gradlew installRelease`
 | Daumen auf Buchstabenleiste ziehen | Apps zum Buchstaben, loslassen startet |
 | …dabei nach links ziehen | eine andere App aus der Liste wählen |
 | Auf freier Fläche runterwischen | Benachrichtigungen |
-| Lange auf eine App drücken | `[+fav]` `[↑]` `[info]` `[löschen]` |
+| Lange auf eine App drücken | `[+fav]` `[↑]` `[↓]` `[info]` `[löschen]` |
 | Auf die Uhr tippen | Wecker |
 | Auf das Datum tippen | Kalender |
 
@@ -32,11 +32,13 @@ Für eine schnellere Version ohne Debug-Overhead: `./gradlew installRelease`
 Tippe `:` für die Liste. Abkürzungen funktionieren (`:th` → `:theme`).
 
 ```
-:theme <tokyo|cat|gruv|mono>   farben
+:fav <app>                     favorit hinzufügen/entfernen
+:theme <patina|moos|tokyo|mono> farben (standard: patina)
 :timer <min>                   timer ohne uhr-app zu öffnen
 :wlan  :bt                     schnellzugriff
-:name <name>                   name im prompt
+:marmor <on|off>               geditherte marmor-grafik
 :strip <on|off>                buchstabenleiste
+:wallpaper <on|off>            hintergrundbild an theme anpassen
 :settings                      android-einstellungen
 :launcher                      standard-launcher wählen
 ```
@@ -54,7 +56,12 @@ ui/AlphabetStrip      Buchstabenleiste + Overlay
 ui/Prompt             Eingabezeile mit Block-Cursor und Vorschlag
 ```
 
-## Schrift
+## Hintergrundbild
 
+term setzt das Home-Hintergrundbild auf die Theme-Farbe, damit beim Öffnen der App-Übersicht kein Foto aufblitzt. Der Sperrbildschirm bleibt unverändert. Abschalten: `:wallpaper off`.
+
+## Schriften
+
+Fraunces, © The Fraunces Project Authors, SIL OFL 1.1 (siehe FRAUNCES_OFL.txt).
 JetBrains Mono, © The JetBrains Mono Project Authors, SIL Open Font License 1.1
 (https://github.com/JetBrains/JetBrainsMono/blob/master/OFL.txt).

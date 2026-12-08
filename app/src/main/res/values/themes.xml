@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="term_bg">#FF1A1B26</color>
-    <color name="icon_bg">#FF1A1B26</color>
+    <color name="term_bg">#FF0E1311</color>
+    <color name="icon_bg">#FF0E1311</color>
 
     <string name="app_name">term</string>
 

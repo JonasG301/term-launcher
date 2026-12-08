@@ -2,6 +2,8 @@ package de.jonas.termlauncher
 
 import android.annotation.SuppressLint
 import android.app.AlarmManager
+import android.app.WallpaperManager
+import android.graphics.Bitmap
 import android.app.role.RoleManager
 import android.content.ContentUris
 import android.content.Context
@@ -55,15 +57,24 @@ object SystemActions {
         }
     }
 
+    /** "wecker 06:30" (heute/morgen) oder "wecker mo 06:30" */
     fun nextAlarm(context: Context): String? {
         val trigger = context.getSystemService(AlarmManager::class.java)?.nextAlarmClock?.triggerTime ?: return null
         val time = Instant.ofEpochMilli(trigger).atZone(ZoneId.systemDefault())
         val today = LocalDate.now()
-        val day = when (time.toLocalDate()) {
-            today -> "heute"
-            today.plusDays(1) -> "morgen"
-            else -> time.format(DateTimeFormatter.ofPattern("EE", Locale.GERMAN)).lowercase().removeSuffix(".")
+        val clock = time.format(DateTimeFormatter.ofPattern("HH:mm"))
+        return when (time.toLocalDate()) {
+            today, today.plusDays(1) -> "wecker $clock"
+            else -> "wecker " + time.format(DateTimeFormatter.ofPattern("EE", Locale.GERMAN)).lowercase().removeSuffix(".") + " $clock"
         }
-        return "wecker $day ${time.format(DateTimeFormatter.ofPattern("HH:mm"))}"
     }
+
+    /**
+     * Setzt das Home-Hintergrundbild auf eine Vollfarbe, damit beim Öffnen
+     * der App-Übersicht kein Foto aufblitzt. Der Sperrbildschirm bleibt unverändert.
+     */
+    fun setSolidWallpaper(context: Context, color: Int): Boolean = runCatching {
+        val bitmap = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        WallpaperManager.getInstance(context).setBitmap(bitmap, null, true, WallpaperManager.FLAG_SYSTEM)
+    }.isSuccess
 }
